@@ -13,7 +13,8 @@ Freim — учебное веб-приложение для управления
 - **ПР6**: Шаблоны Django (DTL), наследование, включаемые компоненты и статические файлы (CSS, JS, логотип);
 - **ПР7**: Реляционная база данных SQLite, DDL-схема, импорт данных из JSON, разработка SQL-запросов и получение данных в Django-представлениях с использованием `sqlite3.Row` и параметризованных запросов;
 - **ПР9**: Полноценный переход на Django ORM: создание моделей (`User`, `Developer`, `Status`, `Error`), выполнение миграций, перенос данных в `db.sqlite3`, замена сырых SQL-запросов на QuerySet API (`select_related`, фильтрация, сортировка, пагинация `Paginator`, агрегация `annotate(Count(...))`);
-- **ПР10**: Глубокая настройка административной панели Django (Django Admin), регистрация всех моделей с классами `ModelAdmin` (фильтрация, поиск, `list_editable`, `readonly_fields`, `autocomplete_fields`, inline-таблицы `TabularInline`, массовые действия `actions`), расширение ORM (`TextChoices`, менеджер `ErrorManager` и `ErrorQuerySet`, метод `close()`), создание суперпользователя и глобальный контекстный процессор `bugtracker_context`.
+- **ПР10**: Глубокая настройка административной панели Django (Django Admin), регистрация всех моделей с классами `ModelAdmin` (фильтрация, поиск, `list_editable`, `readonly_fields`, `autocomplete_fields`, inline-таблицы `TabularInline`, массовые действия `actions`), расширение ORM (`TextChoices`, менеджер `ErrorManager` и `ErrorQuerySet`, метод `close()`), создание суперпользователя и глобальный контекстный процессор `bugtracker_context`;
+- **ПР11**: Формы в Django (`Form` и `ModelForm`), валидация пользовательского ввода (`is_valid()`, `cleaned_data`, `clean_<field>()`, `clean()`), создание и редактирование ошибок (`instance`), закрытие ошибок через POST + `@require_POST` с защитой CSRF, загрузка и отображение скриншотов (`ImageField`, `Pillow`, `MEDIA_URL`, `MEDIA_ROOT`), а также очистка проекта от устаревших бинарных БД с переносом начальных данных в чистый SQL (`sql/seed.sql`).
 
 ## 2. Используемые технологии
 
@@ -31,9 +32,9 @@ Freim — учебное веб-приложение для управления
 - pytest;
 - flake8.
 
-## 3. Реляционная база данных и структура таблиц (ПР7)
+## 3. Реляционная база данных и структура таблиц (ПР7 + чистый SQL)
 
-Для проекта спроектирована реляционная база данных в SQLite: `data/freim.sqlite`.
+Для проекта спроектирована реляционная схема и начальные данные на чистом SQL (`sql/schema.sql`, `sql/seed.sql`), а актуальная база веб-приложения управляется миграциями Django ORM в `db.sqlite3`. Старые бинарные дампы и дублирующие шаблоны удалены для чистоты репозитория.
 
 ### 3.1. Таблицы и типы данных
 
@@ -184,9 +185,24 @@ python -m db.create_superuser
 - `active_errors_count`: количество активных (не закрытых) ошибок;
 - `critical_errors_count`: количество критических ошибок.
 
-В навигационной панели (`templates/includes/navigation.html`) добавлен бейдж с количеством ошибок и быстрая ссылка на Django Admin (`/admin/`).
+В навигационной панели (`templates/includes/navigation.html`) добавлен бейдж с количеством ошибок, кнопка `+ Новая ошибка` и быстрая ссылка на Django Admin (`/admin/`).
 
-## 8. Структура проекта
+## 8. Веб-формы и загрузка изображений (ПР11)
+
+В приложении `bugtracker` реализован модуль форм (`bugtracker/forms.py`):
+- **`ErrorFilterForm(forms.Form)`**: GET-форма фильтрации, поиска и сортировки списка ошибок (`q`, `status`, `developer`, `severity`, `priority`, `sort`) с безопасной валидацией `is_valid()` / `cleaned_data`;
+- **`ErrorForm(forms.ModelForm)`**: форма создания и редактирования ошибки с полями `title`, `description`, `severity`, `priority`, `status`, `developer`, `user`, `screenshot`:
+  - настроены `labels` и Bootstrap 5 `widgets`;
+  - реализована валидация полей `clean_title()` (минимум 5 символов, проверка уникальности среди активных ошибок с исключением текущей записи `exclude(pk=self.instance.pk)` при редактировании) и `clean_description()` (минимум 10 символов);
+  - реализована кросс-полевая проверка `clean()` (критическая ошибка не может иметь низкий приоритет, отображение через `form.non_field_errors`);
+  - в шаблоне `error_form.html` используется `enctype="multipart/form-data"` и `{% csrf_token %}`.
+- **Маршруты и представления (`bugtracker/views.py`, `bugtracker/urls.py`)**:
+  - `/errors/create/` (`error_create`): создание ошибки (GET/POST + `request.FILES`);
+  - `/errors/<id>/edit/` (`error_update`): редактирование существующей ошибки (`instance=error`, обработка 404);
+  - `/errors/<id>/close/` (`error_close`): закрытие активной ошибки методом `@require_POST` через `error.close()`.
+- **Медиафайлы**: настроены `MEDIA_URL = "/media/"`, `MEDIA_ROOT = BASE_DIR / "media"`, раздача в режиме разработки через `static(...)` в `freim_project/urls.py`, а в модели `Error` добавлено поле `screenshot = models.ImageField(upload_to="errors/", blank=True, null=True)`.
+
+## 9. Структура проекта
 
 ```text
 Freim-main/
@@ -195,37 +211,39 @@ Freim-main/
 │   ├── create_superuser.py
 │   ├── database.py
 │   ├── import_json.py
-│   ├── import_sqlite_to_orm.py
-│   └── inspect_source_db.py
+│   └── import_sqlite_to_orm.py
 │
 ├── sql/
 │   ├── queries.sql
-│   └── schema.sql
+│   ├── schema.sql
+│   └── seed.sql
 │
 ├── data/
 │   ├── developers.json
 │   ├── errors.json
 │   ├── statuses.json
-│   ├── users.json
-│   └── freim.sqlite
+│   └── users.json
 │
 ├── db.sqlite3
 │
 ├── bugtracker/
 │   ├── migrations/
 │   │   ├── 0001_initial.py
-│   │   └── 0002_alter_developer_name_alter_developer_specialization_and_more.py
+│   │   ├── 0002_alter_developer_name_alter_developer_specialization_and_more.py
+│   │   └── 0003_error_screenshot.py
 │   ├── templates/errors/
 │   │   ├── includes/
 │   │   │   ├── error_card.html
 │   │   │   └── error_status.html
 │   │   ├── error_detail.html
+│   │   ├── error_form.html
 │   │   ├── error_list.html
 │   │   ├── error_search.html
 │   │   └── statistics.html
 │   ├── admin.py
 │   ├── apps.py
 │   ├── context_processors.py
+│   ├── forms.py
 │   ├── models.py
 │   ├── urls.py
 │   └── views.py
@@ -243,8 +261,6 @@ Freim-main/
 │
 ├── templates/
 │   ├── includes/navigation.html
-│   ├── errors/
-│   ├── homepage/
 │   └── base.html
 │
 ├── models/
@@ -252,27 +268,30 @@ Freim-main/
 │   ├── test_admin.py
 │   ├── test_database.py
 │   ├── test_errors.py
+│   ├── test_forms.py
 │   ├── test_models.py
 │   ├── test_orm.py
 │   └── test_views.py
 │
 ├── freim_project/
 ├── manage.py
+├── requirements.txt
 └── README.md
 ```
 
-## 9. Проверка и тестирование
+## 10. Проверка и тестирование
 
-1. Системная проверка Django:
+1. Системная проверка Django и миграций:
 ```bash
 python manage.py check
+python manage.py makemigrations --check
 ```
 
 2. Запуск тестов:
 ```bash
 pytest -v
 ```
-(Проходят все 33 автоматизированных теста, охватывающие ООП-модели, SQL, представления, Django ORM, контекстные процессоры и Django Admin).
+(Проходят все 36 автоматизированных тестов, охватывающие ООП-модели, SQL, представления, Django ORM, контекстные процессоры, Django Admin, веб-формы и загрузку изображений).
 
 3. Проверка качества кода по стандарту PEP 8:
 ```bash

@@ -1,30 +1,18 @@
-"""Представления для работы с ошибками через Django ORM (ПР9)."""
+"""Представления для работы с ошибками через Django ORM и Forms (ПР9–ПР11)."""
 
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
-from .models import Developer, Error, Status, User
+from .forms import ErrorFilterForm, ErrorForm
+from .models import Developer, Error, Status
 
 
 def error_list(request):
-    """Список ошибок с фильтрацией, сортировкой и пагинацией (ORM)."""
-    severity = request.GET.get("severity", "").strip()
-    priority = request.GET.get("priority", "").strip()
-    status_id = request.GET.get("status", "").strip()
-    dev_id = request.GET.get("developer", "").strip()
-    sort = request.GET.get("sort", "id").strip()
-
+    """Список ошибок с фильтрацией через ErrorFilterForm и пагинацией."""
+    form = ErrorFilterForm(request.GET or None)
     errors_qs = Error.objects.select_related("status", "developer", "user")
-
-    if severity:
-        errors_qs = errors_qs.filter(severity=severity)
-    if priority:
-        errors_qs = errors_qs.filter(priority=priority)
-    if status_id.isdigit():
-        errors_qs = errors_qs.filter(status_id=int(status_id))
-    if dev_id.isdigit():
-        errors_qs = errors_qs.filter(developer_id=int(dev_id))
 
     sort_fields = {
         "id": "id",
@@ -35,6 +23,30 @@ def error_list(request):
         "status": "status__name",
         "developer": "developer__name",
     }
+    sort = "id"
+
+    if form.is_bound:
+        if form.is_valid():
+            data = form.cleaned_data
+        else:
+            data = getattr(form, "cleaned_data", {})
+
+        if data.get("q"):
+            q_val = data["q"].strip()
+            errors_qs = errors_qs.filter(
+                Q(title__icontains=q_val) | Q(description__icontains=q_val)
+            )
+        if data.get("severity"):
+            errors_qs = errors_qs.filter(severity=data["severity"])
+        if data.get("priority"):
+            errors_qs = errors_qs.filter(priority=data["priority"])
+        if data.get("status"):
+            errors_qs = errors_qs.filter(status=data["status"])
+        if data.get("developer"):
+            errors_qs = errors_qs.filter(developer=data["developer"])
+        if data.get("sort"):
+            sort = data["sort"]
+
     sort_field = sort_fields.get(sort, "id")
     errors_qs = errors_qs.order_by(sort_field)
 
@@ -42,17 +54,10 @@ def error_list(request):
     page_obj = paginator.get_page(request.GET.get("page"))
 
     context = {
+        "form": form,
         "errors": page_obj,
         "page_obj": page_obj,
         "total_count": errors_qs.count(),
-        "statuses": Status.objects.order_by("id"),
-        "developers": Developer.objects.order_by("name"),
-        "users": User.objects.order_by("name"),
-        "selected_severity": severity,
-        "selected_priority": priority,
-        "selected_status": status_id,
-        "selected_dev": dev_id,
-        "selected_sort": sort,
     }
     return render(request, "errors/error_list.html", context)
 
@@ -68,6 +73,49 @@ def error_detail(request, error_id: int):
         "errors/error_detail.html",
         {"error": error},
     )
+
+
+def error_create(request):
+    """Создание новой ошибки через форму ModelForm."""
+    if request.method == "POST":
+        form = ErrorForm(request.POST, request.FILES)
+        if form.is_valid():
+            error = form.save()
+            return redirect(error.get_absolute_url())
+    else:
+        form = ErrorForm()
+
+    return render(
+        request,
+        "errors/error_form.html",
+        {"form": form, "is_edit": False},
+    )
+
+
+def error_update(request, error_id: int):
+    """Редактирование существующей ошибки через ModelForm."""
+    error = get_object_or_404(Error, pk=error_id)
+    if request.method == "POST":
+        form = ErrorForm(request.POST, request.FILES, instance=error)
+        if form.is_valid():
+            updated = form.save()
+            return redirect(updated.get_absolute_url())
+    else:
+        form = ErrorForm(instance=error)
+
+    return render(
+        request,
+        "errors/error_form.html",
+        {"form": form, "error": error, "is_edit": True},
+    )
+
+
+@require_POST
+def error_close(request, error_id: int):
+    """Закрытие активной ошибки через POST-запрос без удаления."""
+    error = get_object_or_404(Error.objects.active(), pk=error_id)
+    error.close()
+    return redirect(error.get_absolute_url())
 
 
 def error_search(request):

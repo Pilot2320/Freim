@@ -158,6 +158,13 @@ class Error(models.Model):
         verbose_name="Разработчик",
         help_text="Разработчик, назначенный на устранение ошибки",
     )
+    screenshot = models.ImageField(
+        upload_to="errors/",
+        blank=True,
+        null=True,
+        verbose_name="Скриншот",
+        help_text="Изображение или скриншот проявления ошибки",
+    )
 
     objects = ErrorManager()
 

@@ -13,6 +13,9 @@
         <span class="badge bg-danger rounded-pill">{{ total_errors_count }}</span>
         {% endif %}
       </a>
+      <a class="nav-link text-success fw-semibold" href="{% url 'bugtracker:error_create' %}">
+        + Новая ошибка
+      </a>
       <a class="nav-link" href="{% url 'bugtracker:search' %}">Поиск</a>
       <a class="nav-link" href="{% url 'bugtracker:statistics' %}">Статистика</a>
       <a class="nav-link text-warning" href="/admin/" target="_blank">Админ-панель</a>
