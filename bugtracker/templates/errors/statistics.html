@@ -10,6 +10,43 @@
   <a class="btn btn-outline-secondary btn-sm" href="{% url 'bugtracker:error_list' %}">← к списку ошибок</a>
 </div>
 
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-lg-3">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="text-muted small">Всего ошибок (aggregate)</div>
+        <div class="fs-3 fw-bold">{{ summary.total_errors }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="text-muted small">Активных ошибок</div>
+        <div class="fs-3 fw-bold text-primary">{{ summary.active_errors }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="text-muted small">Критических ошибок</div>
+        <div class="fs-3 fw-bold text-danger">{{ summary.critical_errors }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="text-muted small">Среднее / макс. на разработчика</div>
+        <div class="fs-3 fw-bold">
+          {{ dev_summary.avg_errors|floatformat:1|default:"0" }} / {{ dev_summary.max_errors|default:"0" }}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="row g-4 mb-4">
   <div class="col-lg-6">
     <div class="card shadow-sm border-0 h-100">
@@ -27,7 +64,7 @@
           <tbody>
             {% for item in status_stats %}
               <tr>
-                <td>{{ item.status_name }}</td>
+                <td>{{ item.name }}</td>
                 <td class="text-end fw-bold">{{ item.errors_count }}</td>
               </tr>
             {% empty %}
@@ -58,7 +95,7 @@
           <tbody>
             {% for item in dev_stats %}
               <tr>
-                <td>{{ item.developer_name }}</td>
+                <td>{{ item.name }}</td>
                 <td class="text-muted">{{ item.specialization }}</td>
                 <td class="text-end fw-bold">{{ item.errors_count }}</td>
               </tr>
@@ -89,7 +126,7 @@
       <tbody>
         {% for dev in busy_devs %}
           <tr>
-            <td><strong>{{ dev.developer_name }}</strong></td>
+            <td><strong>{{ dev.name }}</strong></td>
             <td class="text-end"><span class="badge bg-danger">{{ dev.errors_count }} задач(и)</span></td>
           </tr>
         {% empty %}

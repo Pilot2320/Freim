@@ -1,4 +1,4 @@
-"""Скрипт переноса данных из исходной базы SQLite в целевую базу Django ORM."""
+"""Перенос данных из SQL-скриптов (schema.sql, seed.sql) в Django ORM."""
 
 import os
 from pathlib import Path
@@ -13,24 +13,25 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "freim_project.settings")
 import django  # noqa: E402
 django.setup()
 
+from django.contrib.auth.hashers import make_password  # noqa: E402
 from django.db import transaction  # noqa: E402
 from bugtracker.models import Developer, Error, Status, User  # noqa: E402
 
-SOURCE_DB = BASE_DIR / "data" / "freim.sqlite"
+SCHEMA_SQL = BASE_DIR / "sql" / "schema.sql"
+SEED_SQL = BASE_DIR / "sql" / "seed.sql"
 
 
 def main():
-    if not SOURCE_DB.exists():
-        alt_db = BASE_DIR / "data" / "roomly.sqlite"
-        if alt_db.exists():
-            source = alt_db
-        else:
-            raise FileNotFoundError(f"Исходная база не найдена: {SOURCE_DB}")
-    else:
-        source = SOURCE_DB
+    """Загружает SQL-схему и данные в память, затем переносит в Django ORM."""
+    if not SCHEMA_SQL.exists() or not SEED_SQL.exists():
+        raise FileNotFoundError(
+            "SQL-файлы не найдены в каталоге sql/ (schema.sql, seed.sql)"
+        )
 
-    with sqlite3.connect(source) as connection:
+    with sqlite3.connect(":memory:") as connection:
         connection.row_factory = sqlite3.Row
+        connection.executescript(SCHEMA_SQL.read_text(encoding="utf-8"))
+        connection.executescript(SEED_SQL.read_text(encoding="utf-8"))
 
         users = connection.execute(
             "SELECT id, name, email FROM users ORDER BY id"
@@ -50,48 +51,50 @@ def main():
             """
         ).fetchall()
 
-        with transaction.atomic():
-            for row in users:
-                User.objects.update_or_create(
-                    pk=row["id"],
-                    defaults={
-                        "name": row["name"],
-                        "email": row["email"],
-                    },
-                )
+    with transaction.atomic():
+        for row in users:
+            user_obj, created = User.objects.update_or_create(
+                pk=row["id"],
+                defaults={
+                    "username": f"user{row['id']}",
+                    "name": row["name"],
+                    "email": row["email"],
+                },
+            )
+            if created and not user_obj.password:
+                user_obj.password = make_password("freim_user_pass")
+                user_obj.save(update_fields=["password"])
 
-            for row in developers:
-                Developer.objects.update_or_create(
-                    pk=row["id"],
-                    defaults={
-                        "name": row["name"],
-                        "specialization": row["specialization"],
-                    },
-                )
+        for row in developers:
+            Developer.objects.update_or_create(
+                pk=row["id"],
+                defaults={
+                    "name": row["name"],
+                    "specialization": row["specialization"],
+                },
+            )
 
-            for row in statuses:
-                Status.objects.update_or_create(
-                    pk=row["id"],
-                    defaults={
-                        "name": row["name"],
-                    },
-                )
+        for row in statuses:
+            Status.objects.update_or_create(
+                pk=row["id"],
+                defaults={"name": row["name"]},
+            )
 
-            for row in errors:
-                Error.objects.update_or_create(
-                    pk=row["id"],
-                    defaults={
-                        "title": row["title"],
-                        "description": row["description"],
-                        "severity": row["severity"],
-                        "priority": row["priority"],
-                        "status_id": row["status_id"],
-                        "user_id": row["user_id"],
-                        "developer_id": row["developer_id"],
-                    },
-                )
+        for row in errors:
+            Error.objects.update_or_create(
+                pk=row["id"],
+                defaults={
+                    "title": row["title"],
+                    "description": row["description"],
+                    "severity": row["severity"],
+                    "priority": row["priority"],
+                    "status_id": row["status_id"],
+                    "user_id": row["user_id"],
+                    "developer_id": row["developer_id"],
+                },
+            )
 
-    print("Перенос данных завершён.")
+    print("Перенос данных из SQL в Django ORM завершён.")
     print(f"Пользователей: {User.objects.count()}")
     print(f"Разработчиков: {Developer.objects.count()}")
     print(f"Статусов: {Status.objects.count()}")

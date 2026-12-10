@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">
+    {% if is_edit %}
+      Редактирование ошибки #{{ error.id }}
+    {% else %}
+      Регистрация новой ошибки
+    {% endif %}
+  </h1>
+  <a class="btn btn-outline-secondary btn-sm" href="{% url 'bugtracker:error_list' %}">
+    ← к списку ошибок
+  </a>
+</div>
+
+<div class="card shadow-sm border-0">
+  <div class="card-body p-4">
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger" role="alert">
+          {% for err in form.non_field_errors %}
+            <div>{{ err }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <div class="row g-3">
+        {% for field in form %}
+          <div class="col-md-{% if field.name == 'title' or field.name == 'description' or field.name == 'screenshot' %}12{% else %}6{% endif %}">
+            <label for="{{ field.id_for_label }}" class="form-label fw-semibold">
+              {{ field.label }}
+              {% if field.field.required %}
+                <span class="text-danger">*</span>
+              {% endif %}
+            </label>
+            {{ field }}
+            {% if field.help_text %}
+              <div class="form-text">{{ field.help_text }}</div>
+            {% endif %}
+            {% if field.errors %}
+              <div class="invalid-feedback d-block">
+                {% for err in field.errors %}
+                  <div>{{ err }}</div>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+
+      {% if is_edit and error.screenshot %}
+        <div class="mt-3">
+          <p class="small text-muted mb-1">Текущий скриншот:</p>
+          <img
+            src="{{ error.screenshot.url }}"
+            alt="Скриншот ошибки #{{ error.id }}"
+            class="img-thumbnail"
+            style="max-height: 220px;"
+          />
+        </div>
+      {% endif %}
+
+      <div class="mt-4 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">
+          {% if is_edit %}Сохранить изменения{% else %}Создать ошибку{% endif %}
+        </button>
+        <a
+          href="{% if is_edit %}{{ error.get_absolute_url }}{% else %}{% url 'bugtracker:error_list' %}{% endif %}"
+          class="btn btn-outline-secondary"
+        >
+          Отмена
+        </a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

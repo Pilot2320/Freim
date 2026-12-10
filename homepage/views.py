@@ -1,6 +1,6 @@
-"""Представление главной страницы с выборкой показателей через Django ORM."""
+"""Представление главной страницы на основе TemplateView и ORM (ПР13)."""
 
-from django.shortcuts import render
+from django.views.generic import TemplateView
 
 from bugtracker.models import Error
 
@@ -21,12 +21,12 @@ def _load_error_context() -> dict:
     }
 
 
-def home(request):
-    """Главная страница сервиса."""
-    context = _load_error_context()
-    return render(request, "homepage/index.html", context)
+class HomePageView(TemplateView):
+    """Главная страница сервиса Freim на основе TemplateView."""
 
+    template_name = "homepage/index.html"
 
-def index(request):
-    """Алиас представления главной страницы."""
-    return home(request)
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(_load_error_context())
+        return context

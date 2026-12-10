@@ -1,4 +1,4 @@
-"""Тесты для базы данных SQLite и SQL-запросов (ПР7)."""
+"""Тесты для базы данных SQLite и SQL-запросов (ПР7 + чистый SQL)."""
 
 from pathlib import Path
 import sqlite3
@@ -13,8 +13,8 @@ from db.import_json import (
 )
 
 
-def test_database_connection():
-    conn = get_connection()
+def test_database_connection(tmp_path):
+    conn = get_connection(tmp_path / "conn_test.sqlite")
     try:
         cur = conn.cursor()
         cur.execute("SELECT 1")
@@ -51,16 +51,21 @@ def test_import_and_foreign_keys(tmp_path):
         conn.close()
 
 
-def test_queries_file_exists_and_runs():
+def test_queries_file_exists_and_runs(tmp_path):
     base_dir = Path(__file__).resolve().parent.parent
+    schema_path = base_dir / "sql" / "schema.sql"
+    seed_path = base_dir / "sql" / "seed.sql"
     queries_path = base_dir / "sql" / "queries.sql"
+    assert schema_path.exists()
+    assert seed_path.exists()
     assert queries_path.exists()
 
-    conn = get_connection()
+    conn = get_connection(tmp_path / "queries_test.sqlite")
     conn.row_factory = sqlite3.Row
     try:
-        with open(queries_path, "r", encoding="utf-8") as f:
-            content = f.read()
+        conn.executescript(schema_path.read_text(encoding="utf-8"))
+        conn.executescript(seed_path.read_text(encoding="utf-8"))
+        content = queries_path.read_text(encoding="utf-8")
 
         statements = [s.strip() for s in content.split(";") if s.strip()]
         assert len(statements) >= 10

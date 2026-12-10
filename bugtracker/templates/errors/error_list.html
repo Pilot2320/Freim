@@ -1,69 +1,69 @@
 {% extends "base.html" %}
 
-{% block title %}
-  Ошибки — Freim
-{% endblock %}
-
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
   <div>
-    <h1 class="h3 mb-0">Список ошибок</h1>
-    <p class="text-muted mb-0">Всего ошибок в базе: {{ total_count }}</p>
+    <h1 class="h3 mb-0">{{ title|default:"Список ошибок" }}</h1>
+    <p class="text-muted mb-0">
+      {% if page_description %}{{ page_description }} · {% endif %}Найдено ошибок: {{ total_count }}
+    </p>
   </div>
-  <div>
-    <a class="btn btn-outline-primary btn-sm me-2" href="{% url 'bugtracker:search' %}">Поиск</a>
-    <a class="btn btn-outline-info btn-sm me-2" href="{% url 'bugtracker:statistics' %}">Статистика</a>
-    <a class="btn btn-primary btn-sm" href="{% url 'homepage:index' %}">На главную</a>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-success btn-sm" href="{% url 'bugtracker:error_create' %}">
+      + Зарегистрировать ошибку
+    </a>
+    <a class="btn btn-outline-primary btn-sm" href="{% url 'bugtracker:search' %}">Поиск</a>
+    <a class="btn btn-outline-info btn-sm" href="{% url 'bugtracker:statistics' %}">Статистика</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'homepage:index' %}">На главную</a>
   </div>
 </div>
 
-<!-- Форма фильтрации и сортировки (ПР9) -->
+<!-- Форма фильтрации и сортировки (Django Form: ErrorFilterForm, ПР11) -->
 <div class="card shadow-sm border-0 mb-4">
   <div class="card-body">
+    {% if form.errors %}
+      <div class="alert alert-warning py-2 small mb-3">
+        Некоторые параметры фильтрации указаны некорректно:
+        {% for field, errs in form.errors.items %}
+          <div><strong>{{ field }}:</strong> {{ errs|join:", " }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
     <form method="get" class="row g-3 align-items-end">
-      <div class="col-md-3">
-        <label for="status" class="form-label small text-muted">Статус</label>
-        <select id="status" name="status" class="form-select form-select-sm">
-          <option value="">Все статусы</option>
-          {% for st in statuses %}
-            <option value="{{ st.pk }}" {% if selected_status == st.pk|stringformat:"s" %}selected{% endif %}>
-              {{ st.name }}
-            </option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="col-md-3">
-        <label for="developer" class="form-label small text-muted">Разработчик</label>
-        <select id="developer" name="developer" class="form-select form-select-sm">
-          <option value="">Все разработчики</option>
-          {% for dev in developers %}
-            <option value="{{ dev.pk }}" {% if selected_dev == dev.pk|stringformat:"s" %}selected{% endif %}>
-              {{ dev.name }}
-            </option>
-          {% endfor %}
-        </select>
+      <div class="col-md-2">
+        <label for="{{ form.q.id_for_label }}" class="form-label small text-muted">
+          {{ form.q.label }}
+        </label>
+        {{ form.q }}
       </div>
 
       <div class="col-md-2">
-        <label for="severity" class="form-label small text-muted">Серьезность</label>
-        <select id="severity" name="severity" class="form-select form-select-sm">
-          <option value="">Любая</option>
-          <option value="критическая" {% if selected_severity == "критическая" %}selected{% endif %}>критическая</option>
-          <option value="значительная" {% if selected_severity == "значительная" %}selected{% endif %}>значительная</option>
-          <option value="незначительная" {% if selected_severity == "незначительная" %}selected{% endif %}>незначительная</option>
-        </select>
+        <label for="{{ form.status.id_for_label }}" class="form-label small text-muted">
+          {{ form.status.label }}
+        </label>
+        {{ form.status }}
       </div>
 
       <div class="col-md-2">
-        <label for="sort" class="form-label small text-muted">Сортировать по</label>
-        <select id="sort" name="sort" class="form-select form-select-sm">
-          <option value="id" {% if selected_sort == "id" %}selected{% endif %}>ID (возр.)</option>
-          <option value="-id" {% if selected_sort == "-id" %}selected{% endif %}>ID (убыв.)</option>
-          <option value="title" {% if selected_sort == "title" %}selected{% endif %}>Заголовку</option>
-          <option value="severity" {% if selected_sort == "severity" %}selected{% endif %}>Серьезности</option>
-          <option value="priority" {% if selected_sort == "priority" %}selected{% endif %}>Приоритету</option>
-        </select>
+        <label for="{{ form.developer.id_for_label }}" class="form-label small text-muted">
+          {{ form.developer.label }}
+        </label>
+        {{ form.developer }}
+      </div>
+
+      <div class="col-md-2">
+        <label for="{{ form.severity.id_for_label }}" class="form-label small text-muted">
+          {{ form.severity.label }}
+        </label>
+        {{ form.severity }}
+      </div>
+
+      <div class="col-md-2">
+        <label for="{{ form.sort.id_for_label }}" class="form-label small text-muted">
+          {{ form.sort.label }}
+        </label>
+        {{ form.sort }}
       </div>
 
       <div class="col-md-2 d-flex gap-2">
