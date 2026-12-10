@@ -1,6 +1,7 @@
 """Настройка панели администратора Django для приложения bugtracker (ПР10)."""
 
 from django.contrib import admin, messages
+from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.db.models import Count
 
 from .models import Developer, Error, Priority, Status, User
@@ -36,14 +37,30 @@ class DeveloperAdmin(admin.ModelAdmin):
 
 
 @admin.register(User)
-class UserAdmin(admin.ModelAdmin):
-    """Панель управления пользователями."""
+class UserAdmin(BaseUserAdmin):
+    """Панель управления пользователями (на базе AbstractUser)."""
 
-    list_display = ("id", "name", "email", "errors_count")
-    list_display_links = ("id", "name")
-    search_fields = ("name", "email")
-    ordering = ("name",)
+    list_display = (
+        "id",
+        "username",
+        "name",
+        "email",
+        "is_staff",
+        "is_active",
+        "errors_count",
+    )
+    list_display_links = ("id", "username", "name")
+    search_fields = ("username", "name", "email")
+    ordering = ("name", "username")
+    list_per_page = 20
     inlines = (ErrorInline,)
+
+    fieldsets = BaseUserAdmin.fieldsets + (
+        ("Дополнительная информация", {"fields": ("name",)}),
+    )
+    add_fieldsets = BaseUserAdmin.add_fieldsets + (
+        ("Дополнительная информация", {"fields": ("name", "email")}),
+    )
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
@@ -102,14 +119,13 @@ class ErrorAdmin(admin.ModelAdmin):
 
     @admin.action(description="Установить статус 'Закрыта'")
     def mark_closed(self, request, queryset):
-        closed_status = Status.objects.filter(name="Закрыта").first()
-        if closed_status:
-            updated = queryset.update(status=closed_status)
-            self.message_user(
-                request,
-                f"Обновлено ошибок: {updated}.",
-                messages.SUCCESS,
-            )
+        closed_status, _ = Status.objects.get_or_create(name="Закрыта")
+        updated = queryset.update(status=closed_status)
+        self.message_user(
+            request,
+            f"Обновлено ошибок: {updated}.",
+            messages.SUCCESS,
+        )
 
     @admin.action(description="Установить приоритет 'Высокий'")
     def make_high_priority(self, request, queryset):

@@ -1,5 +1,7 @@
 """Модели данных Django ORM для сервиса учёта ошибок Freim."""
 
+from django.conf import settings
+from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.urls import reverse
 
@@ -20,26 +22,25 @@ class Priority(models.TextChoices):
     LOW = "Низкий", "Низкий"
 
 
-class User(models.Model):
-    """Пользователь, регистрирующий ошибки в системе."""
+class User(AbstractUser):
+    """Пользовательская модель Django для сервиса Freim (ПР14)."""
 
     name = models.CharField(
         max_length=200,
+        blank=True,
         verbose_name="Имя пользователя",
-        help_text="Полное имя или логин пользователя",
-    )
-    email = models.EmailField(
-        verbose_name="Электронная почта",
-        help_text="Действующий адрес электронной почты",
+        help_text="Полное имя или отображаемое имя пользователя",
     )
 
+    REQUIRED_FIELDS = ["email", "name"]
+
     class Meta:
-        ordering = ["name"]
+        ordering = ["name", "username"]
         verbose_name = "Пользователь"
         verbose_name_plural = "Пользователи"
 
     def __str__(self):
-        return f"{self.name} <{self.email}>"
+        return self.name or self.username
 
 
 class Developer(models.Model):
@@ -145,7 +146,7 @@ class Error(models.Model):
         help_text="Текущий статус жизненного цикла ошибки",
     )
     user = models.ForeignKey(
-        User,
+        settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="errors",
         verbose_name="Пользователь",
@@ -172,6 +173,9 @@ class Error(models.Model):
         ordering = ["id"]
         verbose_name = "Ошибка"
         verbose_name_plural = "Ошибки"
+        permissions = [
+            ("can_close_any_error", "Может закрывать любые ошибки"),
+        ]
 
     def __str__(self):
         return f"#{self.id} {self.title}"
@@ -184,7 +188,6 @@ class Error(models.Model):
 
     def close(self):
         """Переводит ошибку в статус 'Закрыта'."""
-        closed_status = Status.objects.filter(name="Закрыта").first()
-        if closed_status:
-            self.status = closed_status
-            self.save(update_fields=["status"])
+        closed_status, _ = Status.objects.get_or_create(name="Закрыта")
+        self.status = closed_status
+        self.save(update_fields=["status"])

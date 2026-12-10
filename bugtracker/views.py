@@ -1,18 +1,32 @@
-"""Представления для работы с ошибками через Django ORM и Forms (ПР9–ПР11)."""
+"""Представления для работы с ошибками: CBV, ORM, Forms и доступ (ПР9–ПР14)."""
 
-from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db.models import Avg, Count, Max, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse_lazy
 from django.views.decorators.http import require_POST
+from django.views.generic import CreateView, DetailView, ListView, UpdateView
+
+from freim_project.utils import DataMixin
 
 from .forms import ErrorFilterForm, ErrorForm
-from .models import Developer, Error, Status
+from .models import Developer, Error, Severity, Status
 
 
-def error_list(request):
-    """Список ошибок с фильтрацией через ErrorFilterForm и пагинацией."""
-    form = ErrorFilterForm(request.GET or None)
-    errors_qs = Error.objects.select_related("status", "developer", "user")
+class ErrorListView(LoginRequiredMixin, DataMixin, ListView):
+    """Список ошибок текущего пользователя с фильтрацией и пагинацией."""
+
+    model = Error
+    template_name = "errors/error_list.html"
+    context_object_name = "errors"
+    title_page = "Список ошибок"
+    allow_empty = True
+    extra_context = {
+        "page_description": (
+            "Просмотр, фильтрация и сортировка зарегистрированных дефектов"
+        ),
+    }
 
     sort_fields = {
         "id": "id",
@@ -23,97 +37,113 @@ def error_list(request):
         "status": "status__name",
         "developer": "developer__name",
     }
-    sort = "id"
+    default_ordering = "id"
 
-    if form.is_bound:
-        if form.is_valid():
-            data = form.cleaned_data
-        else:
-            data = getattr(form, "cleaned_data", {})
+    def get_queryset(self):
+        """Формирует выборку ошибок текущего пользователя с фильтрацией."""
+        self.filter_form = ErrorFilterForm(self.request.GET or None)
+        errors_qs = Error.objects.select_related(
+            "status", "developer", "user"
+        ).filter(user=self.request.user)
+        sort = self.default_ordering
 
-        if data.get("q"):
-            q_val = data["q"].strip()
-            errors_qs = errors_qs.filter(
-                Q(title__icontains=q_val) | Q(description__icontains=q_val)
-            )
-        if data.get("severity"):
-            errors_qs = errors_qs.filter(severity=data["severity"])
-        if data.get("priority"):
-            errors_qs = errors_qs.filter(priority=data["priority"])
-        if data.get("status"):
-            errors_qs = errors_qs.filter(status=data["status"])
-        if data.get("developer"):
-            errors_qs = errors_qs.filter(developer=data["developer"])
-        if data.get("sort"):
-            sort = data["sort"]
+        if self.filter_form.is_bound:
+            if self.filter_form.is_valid():
+                data = self.filter_form.cleaned_data
+            else:
+                data = getattr(self.filter_form, "cleaned_data", {})
 
-    sort_field = sort_fields.get(sort, "id")
-    errors_qs = errors_qs.order_by(sort_field)
+            if data.get("q"):
+                q_val = data["q"].strip()
+                errors_qs = errors_qs.filter(
+                    Q(title__icontains=q_val) | Q(description__icontains=q_val)
+                )
+            if data.get("severity"):
+                errors_qs = errors_qs.filter(severity=data["severity"])
+            if data.get("priority"):
+                errors_qs = errors_qs.filter(priority=data["priority"])
+            if data.get("status"):
+                errors_qs = errors_qs.filter(status=data["status"])
+            if data.get("developer"):
+                errors_qs = errors_qs.filter(developer=data["developer"])
+            if data.get("sort"):
+                sort = data["sort"]
 
-    paginator = Paginator(errors_qs, 5)
-    page_obj = paginator.get_page(request.GET.get("page"))
+        sort_field = self.sort_fields.get(sort, self.default_ordering)
+        return errors_qs.order_by(sort_field)
 
-    context = {
-        "form": form,
-        "errors": page_obj,
-        "page_obj": page_obj,
-        "total_count": errors_qs.count(),
-    }
-    return render(request, "errors/error_list.html", context)
-
-
-def error_detail(request, error_id: int):
-    """Карточка отдельной ошибки, полученная через get_object_or_404."""
-    error = get_object_or_404(
-        Error.objects.select_related("status", "developer", "user"),
-        pk=error_id,
-    )
-    return render(
-        request,
-        "errors/error_detail.html",
-        {"error": error},
-    )
+    def get_context_data(self, **kwargs):
+        """Передаёт форму фильтрации и общее число найденных ошибок."""
+        context = super().get_context_data(**kwargs)
+        total_count = context["paginator"].count
+        return self.get_mixin_context(
+            context,
+            form=self.filter_form,
+            total_count=total_count,
+        )
 
 
-def error_create(request):
-    """Создание новой ошибки через форму ModelForm."""
-    if request.method == "POST":
-        form = ErrorForm(request.POST, request.FILES)
-        if form.is_valid():
-            error = form.save()
-            return redirect(error.get_absolute_url())
-    else:
-        form = ErrorForm()
+class ErrorDetailView(LoginRequiredMixin, DataMixin, DetailView):
+    """Карточка отдельной ошибки текущего пользователя (DetailView)."""
 
-    return render(
-        request,
-        "errors/error_form.html",
-        {"form": form, "is_edit": False},
-    )
+    model = Error
+    template_name = "errors/error_detail.html"
+    context_object_name = "error"
+    pk_url_kwarg = "error_id"
 
+    def get_queryset(self):
+        return Error.objects.select_related(
+            "status", "developer", "user"
+        ).filter(user=self.request.user)
 
-def error_update(request, error_id: int):
-    """Редактирование существующей ошибки через ModelForm."""
-    error = get_object_or_404(Error, pk=error_id)
-    if request.method == "POST":
-        form = ErrorForm(request.POST, request.FILES, instance=error)
-        if form.is_valid():
-            updated = form.save()
-            return redirect(updated.get_absolute_url())
-    else:
-        form = ErrorForm(instance=error)
-
-    return render(
-        request,
-        "errors/error_form.html",
-        {"form": form, "error": error, "is_edit": True},
-    )
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        return self.get_mixin_context(
+            context,
+            title=f"Ошибка №{self.object.id}: {self.object.title}",
+        )
 
 
+class ErrorCreateView(LoginRequiredMixin, DataMixin, CreateView):
+    """Создание новой ошибки через CreateView и ErrorForm."""
+
+    model = Error
+    form_class = ErrorForm
+    template_name = "errors/error_form.html"
+    title_page = "Регистрация ошибки"
+    extra_context = {"is_edit": False}
+    success_url = reverse_lazy("bugtracker:error_list")
+
+    def form_valid(self, form):
+        """Назначение текущего пользователя автором ошибки на сервере."""
+        form.instance.user = self.request.user
+        return super().form_valid(form)
+
+
+class ErrorUpdateView(LoginRequiredMixin, DataMixin, UpdateView):
+    """Редактирование существующей ошибки владельца (UpdateView)."""
+
+    model = Error
+    form_class = ErrorForm
+    template_name = "errors/error_form.html"
+    pk_url_kwarg = "error_id"
+    title_page = "Редактирование ошибки"
+    extra_context = {"is_edit": True}
+    success_url = reverse_lazy("bugtracker:error_list")
+
+    def get_queryset(self):
+        return Error.objects.filter(user=self.request.user)
+
+
+@login_required
 @require_POST
 def error_close(request, error_id: int):
-    """Закрытие активной ошибки через POST-запрос без удаления."""
-    error = get_object_or_404(Error.objects.active(), pk=error_id)
+    """Закрытие активной ошибки текущего пользователя через POST-запрос."""
+    error = get_object_or_404(
+        Error.objects.active(),
+        pk=error_id,
+        user=request.user,
+    )
     error.close()
     return redirect(error.get_absolute_url())
 
@@ -146,7 +176,16 @@ def error_search(request):
 
 
 def statistics(request):
-    """Аналитическая страница со статистикой через annotate() и Count()."""
+    """Аналитическая страница со статистикой через aggregate() и annotate()."""
+    summary = Error.objects.aggregate(
+        total_errors=Count("id"),
+        active_errors=Count(
+            "id", filter=~Q(status__name__in=["Закрыта", "Исправлена"])
+        ),
+        critical_errors=Count(
+            "id", filter=Q(severity=Severity.CRITICAL)
+        ),
+    )
     status_stats = (
         Status.objects
         .annotate(errors_count=Count("errors"))
@@ -156,6 +195,10 @@ def statistics(request):
         Developer.objects
         .annotate(errors_count=Count("errors"))
         .order_by("-errors_count")
+    )
+    dev_summary = dev_stats.aggregate(
+        avg_errors=Avg("errors_count"),
+        max_errors=Max("errors_count"),
     )
     busy_devs = (
         Developer.objects
@@ -168,6 +211,8 @@ def statistics(request):
         request,
         "errors/statistics.html",
         {
+            "summary": summary,
+            "dev_summary": dev_summary,
             "status_stats": status_stats,
             "dev_stats": dev_stats,
             "busy_devs": busy_devs,

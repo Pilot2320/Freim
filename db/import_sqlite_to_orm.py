@@ -13,6 +13,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "freim_project.settings")
 import django  # noqa: E402
 django.setup()
 
+from django.contrib.auth.hashers import make_password  # noqa: E402
 from django.db import transaction  # noqa: E402
 from bugtracker.models import Developer, Error, Status, User  # noqa: E402
 
@@ -52,13 +53,17 @@ def main():
 
     with transaction.atomic():
         for row in users:
-            User.objects.update_or_create(
+            user_obj, created = User.objects.update_or_create(
                 pk=row["id"],
                 defaults={
+                    "username": f"user{row['id']}",
                     "name": row["name"],
                     "email": row["email"],
                 },
             )
+            if created and not user_obj.password:
+                user_obj.password = make_password("freim_user_pass")
+                user_obj.save(update_fields=["password"])
 
         for row in developers:
             Developer.objects.update_or_create(

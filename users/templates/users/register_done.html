@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <div class="card shadow-sm border-0">
+      <div class="card-body p-4 text-center">
+        <h1 class="h4 text-success mb-3">Регистрация успешно завершена</h1>
+        <p class="text-muted">
+          Ваша учётная запись создана. Теперь вы можете войти в систему, чтобы регистрировать и отслеживать ошибки.
+        </p>
+        <a href="{% url 'users:login' %}" class="btn btn-primary">Войти в систему</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

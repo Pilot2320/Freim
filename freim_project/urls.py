@@ -7,6 +7,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("", include("homepage.urls")),
     path("errors/", include("bugtracker.urls")),
+    path("users/", include("users.urls")),
 ]
 
 if settings.DEBUG:

@@ -84,7 +84,6 @@ class ErrorForm(forms.ModelForm):
             "priority",
             "status",
             "developer",
-            "user",
             "screenshot",
         )
         labels = {
@@ -94,7 +93,6 @@ class ErrorForm(forms.ModelForm):
             "priority": "Приоритет устранения",
             "status": "Статус",
             "developer": "Ответственный разработчик",
-            "user": "Автор отчёта",
             "screenshot": "Скриншот ошибки",
         }
         widgets = {
@@ -115,7 +113,6 @@ class ErrorForm(forms.ModelForm):
             "priority": forms.Select(attrs={"class": "form-select"}),
             "status": forms.Select(attrs={"class": "form-select"}),
             "developer": forms.Select(attrs={"class": "form-select"}),
-            "user": forms.Select(attrs={"class": "form-select"}),
             "screenshot": forms.ClearableFileInput(
                 attrs={"class": "form-control"}
             ),
@@ -135,10 +132,15 @@ class ErrorForm(forms.ModelForm):
             raise forms.ValidationError(
                 "Заголовок ошибки должен содержать не менее 5 символов."
             )
-        duplicate_qs = Error.objects.active().filter(title__iexact=title)
+        duplicate_qs = Error.objects.active()
         if self.instance.pk:
             duplicate_qs = duplicate_qs.exclude(pk=self.instance.pk)
-        if duplicate_qs.exists():
+        title_cf = title.casefold()
+        has_duplicate = any(
+            existing.casefold() == title_cf
+            for existing in duplicate_qs.values_list("title", flat=True)
+        )
+        if has_duplicate:
             raise forms.ValidationError(
                 "Активная ошибка с таким заголовком уже зарегистрирована."
             )

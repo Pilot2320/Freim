@@ -1,13 +1,5 @@
 {% extends "base.html" %}
 
-{% block title %}
-  {% if error %}
-    {{ error.title }} — Freim
-  {% else %}
-    Ошибка не найдена — Freim
-  {% endif %}
-{% endblock %}
-
 {% block content %}
 {% if error %}
   <div class="card error-card shadow-sm border-0">
@@ -46,16 +38,18 @@
     </div>
     <div class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div class="d-flex gap-2">
-        <a href="{% url 'bugtracker:error_edit' error.id %}" class="btn btn-primary btn-sm">
-          Редактировать
-        </a>
-        {% if error.status.name != "Закрыта" and error.status.name != "Исправлена" %}
-          <form method="post" action="{% url 'bugtracker:error_close' error.id %}" class="d-inline">
-            {% csrf_token %}
-            <button type="submit" class="btn btn-outline-danger btn-sm">
-              Закрыть ошибку
-            </button>
-          </form>
+        {% if error.user == user %}
+          <a href="{% url 'bugtracker:error_edit' error.id %}" class="btn btn-primary btn-sm">
+            Редактировать
+          </a>
+          {% if error.status.name != "Закрыта" and error.status.name != "Исправлена" %}
+            <form method="post" action="{% url 'bugtracker:error_close' error.id %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-danger btn-sm">
+                Закрыть ошибку
+              </button>
+            </form>
+          {% endif %}
         {% endif %}
       </div>
       <a href="{% url 'bugtracker:error_list' %}" class="btn btn-outline-secondary btn-sm">
